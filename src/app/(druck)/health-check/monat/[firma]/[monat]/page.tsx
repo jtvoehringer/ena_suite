@@ -71,11 +71,7 @@ export default async function HealthCheckMonatPage({ params }: { params: Promise
     { wert: zahl(a.tage_rot), label: 'Tage mit Alarm' },
     {
       wert: zahl(a.angriffe),
-      label: a.angriffe_quelle === '30t' && a.angriffe_bis
-        ? `Zugriffe blockiert (30 Tage bis ${kurzTag(a.angriffe_bis)})`
-        : a.angriffe_quelle === 'summe'
-          ? `Zugriffe blockiert (${a.pruef_tage} ${a.pruef_tage === 1 ? 'Prüftag' : 'Prüftage'})`
-          : 'Zugriffe blockiert',
+      label: a.angriffe_bis ? `Zugriffe blockiert (30 Tage bis ${kurzTag(a.angriffe_bis)})` : 'Zugriffe blockiert',
     },
   ];
 
@@ -149,9 +145,12 @@ export default async function HealthCheckMonatPage({ params }: { params: Promise
               <p>Für diesen Monat liegen noch keine Zahlen zu Angriffen vor.</p>
             ) : (
               <p>
+                In den 30 Tagen bis {a.angriffe_bis ? `zum ${kurzTag(a.angriffe_bis)}` : 'zum letzten Prüflauf'}
                 {a.angriffe_quelle === '30t'
-                  ? <>In den 30 Tagen bis {a.angriffe_bis ? `zum ${kurzTag(a.angriffe_bis)}` : 'zum letzten Prüflauf'} hat die Firewall {zahl(a.angriffe)} Zugriffe blockiert. Der Zeitraum kann in den Vormonat reichen; gezählt werden einzelne Anfragen, ein automatisierter Suchlauf ergibt oft Dutzende davon.</>
-                  : <>An {a.pruef_tage === 1 ? 'dem einen Prüftag' : `den ${a.pruef_tage} Prüftagen`} wurden zusammen {zahl(a.angriffe)} abgelehnte oder blockierte Zugriffe gezählt, darunter auch vertippte Anmeldecodes und abgelaufene Links.</>}
+                  ? <> hat die Firewall {zahl(a.angriffe)} Zugriffe blockiert. Gezählt werden einzelne Anfragen; ein automatisierter Suchlauf ergibt oft Dutzende davon.</>
+                  : <> wurden {zahl(a.angriffe)} Zugriffe abgelehnt oder blockiert, darunter auch vertippte Anmeldecodes und abgelaufene Links.
+                      {a.angriffe_tage !== null && a.angriffe_tage < 30 ? <> Gemessen wurde an {a.angriffe_tage} der 30 Tage.</> : null}</>}
+                {' '}Der Zeitraum kann in den Vormonat reichen.
                 {a.angriffe_max_tag && a.angriffe_max_tag.anzahl > 0
                   ? <> Der stärkste Tag war der {kurzTag(a.angriffe_max_tag.tag)} mit {zahl(a.angriffe_max_tag.anzahl)}.</>
                   : null}

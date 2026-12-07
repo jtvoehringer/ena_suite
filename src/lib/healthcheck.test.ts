@@ -190,8 +190,20 @@ describe('monatsAuswertung', () => {
     const a = monatsAuswertung(laeufe, 'hetych.at', '2026-12');
     expect(a.angriffe).toBe(200);
     expect(a.angriffe_quelle).toBe('summe');
-    expect(a.angriffe_bis).toBeNull();
+    expect(a.angriffe_bis).toBe('2026-12-04');
+    expect(a.angriffe_tage).toBe(2);
     expect(a.angriffe_max_tag).toEqual({ tag: '2026-12-03', anzahl: 150 });
+  });
+
+  it('summiert ohne Quellzahl die 30 Tage bis zum letzten Lauf, auch aus dem Vormonat', () => {
+    const a = monatsAuswertung([
+      ...laeufe,
+      lauf('2026-11-05T07:00:00Z', { angriffe: 7 }),   // 05.11. = erster Tag der 30 Tage bis 04.12.
+      lauf('2026-11-04T07:00:00Z', { angriffe: 1000 }), // 04.11. liegt davor
+    ], 'hetych.at', '2026-12');
+    expect(a.angriffe).toBe(207);
+    expect(a.angriffe_tage).toBe(3);
+    expect(a.angriffe_bis).toBe('2026-12-04');
   });
 
   it('nimmt die 30-Tage-Zahl der Quelle, wenn es sie gibt', () => {

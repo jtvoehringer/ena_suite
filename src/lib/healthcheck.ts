@@ -287,12 +287,14 @@ export type Monatsauswertung = {
   erster: HealthcheckLauf | null;
   letzter: HealthcheckLauf | null;
   seiten_ms_max: number | null;
-  /** Blockierte bzw. abgelehnte Zugriffe im Monat; null = keine Angaben in den Läufen */
+  /** Blockierte bzw. abgelehnte Zugriffe in den 30 Tagen bis angriffe_bis (alle Kunden gleich); null = keine Angaben */
   angriffe: number | null;
-  /** '30t' = 30-Tage-Zahl der Quelle beim letzten Lauf, 'summe' = Summe der Tageswerte */
+  /** '30t' = 30-Tage-Zahl der Quelle (Wordfence), 'summe' = Summe der Tageswerte dieser 30 Tage */
   angriffe_quelle: '30t' | 'summe' | null;
-  /** Bei '30t': Tag (JJJJ-MM-TT), an dem der 30-Tage-Zeitraum endet */
+  /** Tag (JJJJ-MM-TT), an dem der 30-Tage-Zeitraum endet */
   angriffe_bis: string | null;
+  /** Bei 'summe': an wie vielen der 30 Tage ein Wert vorlag */
+  angriffe_tage: number | null;
   angriffe_max_tag: { tag: string; anzahl: number } | null;
   angriffe_text: string | null;
   /** Alarme und Neuigkeiten in zeitlicher Reihenfolge, Kundenfassung, jeder Text nur einmal */
@@ -315,25 +317,46 @@ export function monatsAuswertung(alle: HealthcheckLauf[], firma: string, monat: 
   }
   let tage_gruen = 0, tage_gelb = 0, tage_rot = 0;
   let angriffe_max_tag: Monatsauswertung['angriffe_max_tag'] = null;
-  let summe = 0, mitAngabe = 0;
   for (const [tag, ls] of jeTag) {
     const schlecht = Math.max(...ls.map(l => RANG[l.ampel]));
     if (schlecht === 2) tage_rot++; else if (schlecht === 1) tage_gelb++; else tage_gruen++;
     // je Tag zählt der letzte Lauf mit Angabe (ein zweiter Lauf am selben Tag zählt nicht doppelt)
     const a = [...ls].reverse().find(l => l.angriffe !== null)?.angriffe;
-    if (a !== undefined && a !== null) {
-      summe += a; mitAngabe++;
-      if (!angriffe_max_tag || a > angriffe_max_tag.anzahl) angriffe_max_tag = { tag, anzahl: a };
+    if (a !== undefined && a !== null && (!angriffe_max_tag || a > angriffe_max_tag.anzahl)) {
+      angriffe_max_tag = { tag, anzahl: a };
     }
   }
 
   const letzter = laeufe.at(-1) ?? null;
+  // Angriffe: für alle Kunden dieselbe Darstellung, die 30 Tage bis zum letzten Lauf des
+  // Monats mit Angabe. Liefert die Quelle selbst eine 30-Tage-Zahl (Wordfence), gilt die;
+  // sonst die Summe der Tageswerte dieser 30 Tage (je Tag der letzte Lauf), auch aus dem Vormonat.
   const lauf30 = [...laeufe].reverse().find(l => l.angriffe_30t !== null) ?? null;
-  const letzter30 = lauf30?.angriffe_30t ?? null;
-  const angriffe = letzter30 !== null ? letzter30 : mitAngabe > 0 ? summe : null;
-  const angriffe_quelle = letzter30 !== null ? '30t' : mitAngabe > 0 ? 'summe' : null;
-  // Ende des 30-Tage-Zeitraums (Tag des Laufs, der die 30-Tage-Zahl geliefert hat)
-  const angriffe_bis = lauf30 ? wienerTag(lauf30.datum) : null;
+  const laufTag = [...laeufe].reverse().find(l => l.angriffe !== null) ?? null;
+  let angriffe: number | null = null;
+  let angriffe_quelle: Monatsauswertung['angriffe_quelle'] = null;
+  let angriffe_bis: string | null = null;
+  let angriffe_tage: number | null = null;
+  if (lauf30) {
+    angriffe = lauf30.angriffe_30t;
+    angriffe_quelle = '30t';
+    angriffe_bis = wienerTag(lauf30.datum);
+  } else if (laufTag) {
+    const bis = wienerTag(laufTag.datum);
+    const [bj, bm, bt] = bis.split('-').map(Number);
+    const von = new Date(Date.UTC(bj, bm - 1, bt - 29)).toISOString().slice(0, 10);
+    const tagWert = new Map<string, number>();
+    for (const l of alle
+      .filter(l => l.firma === firma && l.angriffe !== null)
+      .sort((x, y) => Date.parse(x.datum) - Date.parse(y.datum))) {
+      const t = wienerTag(l.datum);
+      if (t >= von && t <= bis) tagWert.set(t, l.angriffe as number);
+    }
+    angriffe = [...tagWert.values()].reduce((x, y) => x + y, 0);
+    angriffe_quelle = 'summe';
+    angriffe_bis = bis;
+    angriffe_tage = tagWert.size;
+  }
 
   const gesehen = new Set<string>();
   const ereignisse: MonatsEreignis[] = [];
@@ -353,7 +376,7 @@ export function monatsAuswertung(alle: HealthcheckLauf[], firma: string, monat: 
     laeufe: laeufe.length, pruef_tage: jeTag.size, tage_gruen, tage_gelb, tage_rot,
     erster: laeufe[0] ?? null, letzter,
     seiten_ms_max: zeiten.length > 0 ? Math.max(...zeiten) : null,
-    angriffe, angriffe_quelle, angriffe_bis, angriffe_max_tag,
+    angriffe, angriffe_quelle, angriffe_bis, angriffe_tage, angriffe_max_tag,
     angriffe_text: [...laeufe].reverse().find(l => l.angriffe_text)?.angriffe_text ?? null,
     ereignisse,
   };
