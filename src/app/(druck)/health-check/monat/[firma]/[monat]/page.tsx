@@ -1,6 +1,6 @@
 // Kunden-Health-Check – Monatsbericht je Firma (/health-check/monat/<firma>/<JJJJ-MM>).
 // Kundenfassung im ICP-Briefdesign: fasst die Prüfläufe des Monats zusammen
-// (Prüftage, Kennzahlen Anfang → Ende, abgewehrte Angriffe, Ereignisse).
+// (Prüftage, Kennzahlen Anfang → Ende, blockierte Zugriffe, Ereignisse).
 // Der Text lässt sich vor dem Speichern direkt anpassen; das PDF erzeugt der
 // Browser über „Drucken → Als PDF speichern“.
 
@@ -69,7 +69,14 @@ export default async function HealthCheckMonatPage({ params }: { params: Promise
     { wert: `${a.pruef_tage} von ${a.tage_im_monat}`, label: 'Tage geprüft' },
     { wert: zahl(a.tage_gruen + a.tage_gelb), label: 'Tage ohne Alarm' },
     { wert: zahl(a.tage_rot), label: 'Tage mit Alarm' },
-    { wert: zahl(a.angriffe), label: 'Angriffe abgewehrt' },
+    {
+      wert: zahl(a.angriffe),
+      label: a.angriffe_quelle === '30t' && a.angriffe_bis
+        ? `Zugriffe blockiert (30 Tage bis ${kurzTag(a.angriffe_bis)})`
+        : a.angriffe_quelle === 'summe'
+          ? `Zugriffe blockiert (${a.pruef_tage} ${a.pruef_tage === 1 ? 'Prüftag' : 'Prüftage'})`
+          : 'Zugriffe blockiert',
+    },
   ];
 
   const alarme = a.ereignisse.filter(x => x.art === 'alarm');
@@ -143,12 +150,12 @@ export default async function HealthCheckMonatPage({ params }: { params: Promise
             ) : (
               <p>
                 {a.angriffe_quelle === '30t'
-                  ? <>In den 30 Tagen bis zum letzten Prüflauf hat die Firewall {zahl(a.angriffe)} Angriffe blockiert.</>
-                  : <>An den {a.pruef_tage} Prüftagen wurden zusammen {zahl(a.angriffe)} abgelehnte oder blockierte Zugriffe gezählt.</>}
+                  ? <>In den 30 Tagen bis {a.angriffe_bis ? `zum ${kurzTag(a.angriffe_bis)}` : 'zum letzten Prüflauf'} hat die Firewall {zahl(a.angriffe)} Zugriffe blockiert. Der Zeitraum kann in den Vormonat reichen; gezählt werden einzelne Anfragen, ein automatisierter Suchlauf ergibt oft Dutzende davon.</>
+                  : <>An {a.pruef_tage === 1 ? 'dem einen Prüftag' : `den ${a.pruef_tage} Prüftagen`} wurden zusammen {zahl(a.angriffe)} abgelehnte oder blockierte Zugriffe gezählt, darunter auch vertippte Anmeldecodes und abgelaufene Links.</>}
                 {a.angriffe_max_tag && a.angriffe_max_tag.anzahl > 0
                   ? <> Der stärkste Tag war der {kurzTag(a.angriffe_max_tag.tag)} mit {zahl(a.angriffe_max_tag.anzahl)}.</>
                   : null}
-                {' '}Solche Zugriffe sind automatisierte Abtastversuche, wie sie jede öffentlich erreichbare {sache} laufend treffen.
+                {' '}Der Großteil sind automatisierte Abtastversuche, wie sie jede öffentlich erreichbare {sache} laufend treffen.
                 {alarme.length === 0 ? ' Ein erfolgreicher Angriff oder ein unbefugter Zugriff wurde nicht festgestellt.' : ''}
                 {a.angriffe_text ? <> Stand letzter Prüflauf: {a.angriffe_text}</> : null}
               </p>

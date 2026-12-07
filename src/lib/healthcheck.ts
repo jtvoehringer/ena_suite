@@ -291,6 +291,8 @@ export type Monatsauswertung = {
   angriffe: number | null;
   /** '30t' = 30-Tage-Zahl der Quelle beim letzten Lauf, 'summe' = Summe der Tageswerte */
   angriffe_quelle: '30t' | 'summe' | null;
+  /** Bei '30t': Tag (JJJJ-MM-TT), an dem der 30-Tage-Zeitraum endet */
+  angriffe_bis: string | null;
   angriffe_max_tag: { tag: string; anzahl: number } | null;
   angriffe_text: string | null;
   /** Alarme und Neuigkeiten in zeitlicher Reihenfolge, Kundenfassung, jeder Text nur einmal */
@@ -326,9 +328,12 @@ export function monatsAuswertung(alle: HealthcheckLauf[], firma: string, monat: 
   }
 
   const letzter = laeufe.at(-1) ?? null;
-  const letzter30 = [...laeufe].reverse().find(l => l.angriffe_30t !== null)?.angriffe_30t ?? null;
+  const lauf30 = [...laeufe].reverse().find(l => l.angriffe_30t !== null) ?? null;
+  const letzter30 = lauf30?.angriffe_30t ?? null;
   const angriffe = letzter30 !== null ? letzter30 : mitAngabe > 0 ? summe : null;
   const angriffe_quelle = letzter30 !== null ? '30t' : mitAngabe > 0 ? 'summe' : null;
+  // Ende des 30-Tage-Zeitraums (Tag des Laufs, der die 30-Tage-Zahl geliefert hat)
+  const angriffe_bis = lauf30 ? wienerTag(lauf30.datum) : null;
 
   const gesehen = new Set<string>();
   const ereignisse: MonatsEreignis[] = [];
@@ -348,7 +353,7 @@ export function monatsAuswertung(alle: HealthcheckLauf[], firma: string, monat: 
     laeufe: laeufe.length, pruef_tage: jeTag.size, tage_gruen, tage_gelb, tage_rot,
     erster: laeufe[0] ?? null, letzter,
     seiten_ms_max: zeiten.length > 0 ? Math.max(...zeiten) : null,
-    angriffe, angriffe_quelle, angriffe_max_tag,
+    angriffe, angriffe_quelle, angriffe_bis, angriffe_max_tag,
     angriffe_text: [...laeufe].reverse().find(l => l.angriffe_text)?.angriffe_text ?? null,
     ereignisse,
   };

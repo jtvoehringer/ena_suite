@@ -111,9 +111,9 @@ function FirmaKarte({ lauf: l }: { lauf: HealthcheckLauf }) {
         {l.speicher_mb !== null && <Tile label="Dateiablage" value={zahl(l.speicher_mb, 'MB')} />}
         {l.angriffe !== null && (
           <Tile
-            label="Angriffe abgewehrt"
+            label="Zugriffe blockiert (Prüftag)"
             value={zahl(l.angriffe)}
-            detail={l.angriffe_30t !== null ? `${zahl(l.angriffe_30t)} in 30 Tagen` : 'am Prüftag'}
+            detail={l.angriffe_30t !== null ? `${zahl(l.angriffe_30t)} in den 30 Tagen davor` : undefined}
           />
         )}
       </div>

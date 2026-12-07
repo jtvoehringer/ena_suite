@@ -190,6 +190,7 @@ describe('monatsAuswertung', () => {
     const a = monatsAuswertung(laeufe, 'hetych.at', '2026-12');
     expect(a.angriffe).toBe(200);
     expect(a.angriffe_quelle).toBe('summe');
+    expect(a.angriffe_bis).toBeNull();
     expect(a.angriffe_max_tag).toEqual({ tag: '2026-12-03', anzahl: 150 });
   });
 
@@ -197,6 +198,7 @@ describe('monatsAuswertung', () => {
     const a = monatsAuswertung([...laeufe, lauf('2026-12-20T07:00:00Z', { angriffe: 10, angriffe_30t: 4442 })], 'hetych.at', '2026-12');
     expect(a.angriffe).toBe(4442);
     expect(a.angriffe_quelle).toBe('30t');
+    expect(a.angriffe_bis).toBe('2026-12-20');
   });
 
   it('führt Ereignisse einmal, in Kundenfassung und mit Tag', () => {

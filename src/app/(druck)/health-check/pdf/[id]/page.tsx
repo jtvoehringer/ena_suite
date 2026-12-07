@@ -78,8 +78,8 @@ export default async function HealthCheckPdfPage({ params }: { params: Promise<{
   if (l.speicher_mb !== null) zeilen.push({ bereich: 'Dateiablage', wert: zahl(l.speicher_mb, 'MB'), ton: 'navy' });
   if (l.angriffe !== null) {
     zeilen.push({
-      bereich: 'Abgewehrte Angriffe am Prüftag',
-      wert: `${zahl(l.angriffe)}${l.angriffe_30t !== null ? ` (${zahl(l.angriffe_30t)} in 30 Tagen)` : ''}`,
+      bereich: 'Blockierte Zugriffe am Prüftag',
+      wert: `${zahl(l.angriffe)}${l.angriffe_30t !== null ? ` (${zahl(l.angriffe_30t)} in den 30 Tagen davor)` : ''}`,
       ton: 'navy',
     });
   }
@@ -116,8 +116,8 @@ export default async function HealthCheckPdfPage({ params }: { params: Promise<{
 
         <p>
           {shop
-            ? 'Die Website wird jeden Morgen automatisch geprüft: Shop, Bestellungen, Datenbank, Sicherungen, SSL-Zertifikat, Mail-Einstellungen und abgewehrte Angriffe. Die Prüfung arbeitet nur lesend und ändert nichts an der Website.'
-            : 'Die Anwendung wird jeden Morgen automatisch geprüft: Erreichbarkeit, Anmeldung, Datenbank, Dateiablage, SSL-Zertifikat, Zugriffsregeln, Mail-Zustellung und abgewehrte Angriffe. Die Prüfung arbeitet nur lesend und ändert nichts an der Anwendung.'}
+            ? 'Die Website wird jeden Morgen automatisch geprüft: Shop, Bestellungen, Datenbank, Sicherungen, SSL-Zertifikat, Mail-Einstellungen und von der Firewall blockierte Zugriffe. Die Prüfung arbeitet nur lesend und ändert nichts an der Website.'
+            : 'Die Anwendung wird jeden Morgen automatisch geprüft: Erreichbarkeit, Anmeldung, Datenbank, Dateiablage, SSL-Zertifikat, Zugriffsregeln, Mail-Zustellung und abgelehnte Zugriffe. Die Prüfung arbeitet nur lesend und ändert nichts an der Anwendung.'}
           {zusammenfassung ? <> {zusammenfassung}</> : null}
         </p>
 
