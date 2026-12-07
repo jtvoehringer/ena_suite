@@ -4,7 +4,7 @@
 import { ChartLine } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { Badge, Card, CardHeader, Td, Th, Tr } from '@/components/ui';
-import { AMPEL_LABEL, AMPEL_TON, DB_GRENZE_MB, kennzahlTon, zahl, zeitpunkt } from '@/lib/healthcheck';
+import { AMPEL_LABEL, AMPEL_TON, DB_GRENZE_MB, dbGrenzeMb, kennzahlTon, zahl, zeitpunkt } from '@/lib/healthcheck';
 import { cn } from '@/lib/utils';
 import { ladeLaeufe } from '../daten';
 import LadeHinweis from '../LadeHinweis';
@@ -48,6 +48,7 @@ export default async function HealthCheckVerlaufPage() {
                       <Th num>Langsamste Seite</Th>
                       <Th num>SSL</Th>
                       <Th num>Updates</Th>
+                      <Th num>Angriffe</Th>
                       <Th>Zusammenfassung</Th>
                       <Th><span className="sr-only">PDF</span></Th>
                     </tr>
@@ -61,10 +62,11 @@ export default async function HealthCheckVerlaufPage() {
                           <div className="font-mono text-[11.5px] text-ink-3">{l.domain}</div>
                         </Td>
                         <Td><Badge tone={AMPEL_TON[l.ampel]}>{AMPEL_LABEL[l.ampel]}</Badge></Td>
-                        <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('db_mb', l.db_mb)])}>{zahl(l.db_mb, 'MB')}</Td>
+                        <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('db_mb', l.db_mb, dbGrenzeMb(l.domain))])}>{zahl(l.db_mb, 'MB')}</Td>
                         <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('seiten_ms_max', l.seiten_ms_max)])}>{zahl(l.seiten_ms_max, 'ms')}</Td>
                         <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('ssl_tage', l.ssl_tage)])}>{zahl(l.ssl_tage, 'T')}</Td>
                         <Td num>{zahl(l.plugin_updates)}</Td>
+                        <Td num>{zahl(l.angriffe)}</Td>
                         <Td className="text-ink-2 min-w-[280px]">{l.zusammenfassung ?? '–'}</Td>
                         <Td className="whitespace-nowrap">
                           <a
