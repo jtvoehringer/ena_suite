@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabase/server';
 import { istSuperadmin } from '@/lib/supabase/ist-superadmin';
 import type { HealthcheckLauf } from '@/lib/healthcheck';
 
+/** NUMERIC kann je nach PostgREST-Version als Text kommen; Spalten vor der Migration fehlen ganz */
+const zahlOderNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
 export type Laden =
   | { ok: true; laeufe: HealthcheckLauf[] }
   | { ok: false; grund: 'tabelle-fehlt' | 'fehler'; meldung: string };
@@ -26,10 +29,10 @@ export async function ladeLaeufe(): Promise<Laden> {
     const fehlt = error.code === '42P01' || error.code === 'PGRST205';
     return { ok: false, grund: fehlt ? 'tabelle-fehlt' : 'fehler', meldung: error.message };
   }
-  // NUMERIC kann je nach PostgREST-Version als Text kommen
   const laeufe = ((data ?? []) as HealthcheckLauf[]).map(l => ({
     ...l,
-    db_mb: l.db_mb === null || l.db_mb === undefined ? null : Number(l.db_mb),
+    db_mb: zahlOderNull(l.db_mb),
+    speicher_mb: zahlOderNull(l.speicher_mb),
   }));
   return { ok: true, laeufe };
 }
@@ -48,5 +51,5 @@ export async function ladeLauf(id: string): Promise<HealthcheckLauf> {
   if (error) throw new Error(error.message);
   if (!data) notFound();
   const l = data as HealthcheckLauf;
-  return { ...l, db_mb: l.db_mb === null || l.db_mb === undefined ? null : Number(l.db_mb) };
+  return { ...l, db_mb: zahlOderNull(l.db_mb), speicher_mb: zahlOderNull(l.speicher_mb) };
 }

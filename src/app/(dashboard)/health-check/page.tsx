@@ -2,13 +2,13 @@
 // Je betreuter Firma der jüngste Prüflauf des Morgenlaufs mit Ampel,
 // Kennzahlen und den Punkten Alarme / Neu / Hinweise / Bekannt.
 
-import { FileDown, HeartPulse } from 'lucide-react';
+import { CalendarRange, FileDown, HeartPulse } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
 import { Badge, Button, Card, Tile, buttonClass } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
-  AMPEL_LABEL, AMPEL_TON, DB_GRENZE_MB, gesamtSatz, kennzahlTon, letzteJeFirma, punkte, zahl, zeitpunkt,
+  AMPEL_LABEL, AMPEL_TON, dbGrenzeMb, gesamtSatz, kennzahlTon, letzteJeFirma, punkte, wienerTag, zahl, zeitpunkt,
   type HealthcheckLauf,
 } from '@/lib/healthcheck';
 import { ladeLaeufe } from './daten';
@@ -81,22 +81,41 @@ function FirmaKarte({ lauf: l }: { lauf: HealthcheckLauf }) {
           >
             <FileDown size={14} aria-hidden /> Als PDF
           </a>
+          <a
+            href={`/health-check/monat/${encodeURIComponent(l.firma)}/${wienerTag(l.datum).slice(0, 7)}`}
+            target="_blank"
+            rel="noopener"
+            className={buttonClass('ghost', 'sm', 'mt-2 ml-1.5')}
+            title="Monatsbericht für den Kunden als PDF"
+          >
+            <CalendarRange size={14} aria-hidden /> Monatsbericht
+          </a>
         </div>
       </div>
 
       {l.zusammenfassung && <p className="text-[14.5px] text-ink-2 mb-4 max-w-[80ch]">{l.zusammenfassung}</p>}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
-        <Tile label="Datenbank" value={zahl(l.db_mb, 'MB')} detail={`Grenze ${zahl(DB_GRENZE_MB, 'MB')}`} tone={kennzahlTon('db_mb', l.db_mb)} />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+        <Tile label="Datenbank" value={zahl(l.db_mb, 'MB')} detail={`Grenze ${zahl(dbGrenzeMb(l.domain), 'MB')}`} tone={kennzahlTon('db_mb', l.db_mb, dbGrenzeMb(l.domain))} />
         <Tile label="Langsamste Seite" value={zahl(l.seiten_ms_max, 'ms')} tone={kennzahlTon('seiten_ms_max', l.seiten_ms_max)} />
         <Tile label="SSL gültig noch" value={zahl(l.ssl_tage, 'Tage')} tone={kennzahlTon('ssl_tage', l.ssl_tage)} />
         <Tile label="Offene Updates" value={zahl(l.plugin_updates)} tone={kennzahlTon('plugin_updates', l.plugin_updates)} />
-        <Tile
-          label="Wartestellung"
-          value={zahl(l.wartestellung)}
-          detail={l.bearbeitung !== null ? `${zahl(l.bearbeitung)} in Bearbeitung` : undefined}
-          tone={kennzahlTon('wartestellung', l.wartestellung)}
-        />
+        {l.wartestellung !== null && (
+          <Tile
+            label="Wartestellung"
+            value={zahl(l.wartestellung)}
+            detail={l.bearbeitung !== null ? `${zahl(l.bearbeitung)} in Bearbeitung` : undefined}
+            tone={kennzahlTon('wartestellung', l.wartestellung)}
+          />
+        )}
+        {l.speicher_mb !== null && <Tile label="Dateiablage" value={zahl(l.speicher_mb, 'MB')} />}
+        {l.angriffe !== null && (
+          <Tile
+            label="Angriffe abgewehrt"
+            value={zahl(l.angriffe)}
+            detail={l.angriffe_30t !== null ? `${zahl(l.angriffe_30t)} in 30 Tagen` : 'am Prüftag'}
+          />
+        )}
       </div>
 
       <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
@@ -105,6 +124,10 @@ function FirmaKarte({ lauf: l }: { lauf: HealthcheckLauf }) {
         <Punkte titel="Hinweise" ton="info" eintraege={punkte(l.warnungen)} />
         <Punkte titel="Bekannt"  ton="gray" eintraege={punkte(l.bekannt)} />
       </div>
+
+      {l.angriffe_text && (
+        <p className="text-[13px] text-ink-2 mt-4"><span className="label-mono text-ink-3 mr-2">Angriffe</span>{l.angriffe_text}</p>
+      )}
 
       {l.as_fehler !== null && l.as_fehler > 0 && (
         <p className="text-[12.5px] text-ink-3 mt-4">Hintergrundaufgaben mit Fehler: <span className="num">{zahl(l.as_fehler)}</span></p>

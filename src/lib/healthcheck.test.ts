@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { dbSerien, gesamtSatz, kennzahlTon, kundenPunkt, kundenPunkte, letzteJeFirma, pruefeLauf, punkte, zeitpunkt } from './healthcheck';
+import {
+  MONAT_MUSTER, dbGrenzeMb, dbSerien, gesamtSatz, kennzahlTon, kundenPunkt, kundenPunkte, letzteJeFirma, monateMitLaeufen,
+  monatsAuswertung, monatsName, pruefeLauf, punkte, verschiebeMonat, zeitpunkt, type HealthcheckLauf,
+} from './healthcheck';
 
 const gueltig = {
   firma: 'hetych.at',
@@ -122,5 +125,101 @@ describe('Kundenfassung', () => {
   it('kundenPunkte zerlegt und filtert', () => {
     expect(kundenPunkte('Shop-Seite 2,24 s | Theme veraltet, AH zuständig')).toEqual(['Shop-Seite 2,24 s']);
     expect(kundenPunkte(null)).toEqual([]);
+  });
+});
+
+describe('Angriffe und Dateiablage', () => {
+  it('nimmt die neuen Felder an und rundet sie', () => {
+    const r = pruefeLauf({ ...gueltig, speicher_mb: 81.94, angriffe: 116.4, angriffe_30t: 4442, angriffe_text: ' Alles abgewehrt. ' });
+    expect(r.ok).toBe(true);
+    if (!('lauf' in r)) return;
+    expect(r.lauf.speicher_mb).toBe(81.9);
+    expect(r.lauf.angriffe).toBe(116);
+    expect(r.lauf.angriffe_30t).toBe(4442);
+    expect(r.lauf.angriffe_text).toBe('Alles abgewehrt.');
+  });
+
+  it('lässt die neuen Felder weg, ohne zu klagen', () => {
+    const r = pruefeLauf(gueltig);
+    if (!('lauf' in r)) throw new Error('ungültig');
+    expect(r.lauf.angriffe).toBeNull();
+    expect(r.lauf.speicher_mb).toBeNull();
+  });
+
+  it('lehnt negative Angriffe ab', () => {
+    expect(pruefeLauf({ ...gueltig, angriffe: -1 }).ok).toBe(false);
+  });
+
+  it('kennt die Datenbankgrenze je Domain', () => {
+    expect(dbGrenzeMb('www.hetych.at')).toBe(1000);
+    expect(dbGrenzeMb('mgm-gumpoldskirchen.vercel.app')).toBe(500);
+    expect(kennzahlTon('db_mb', 450, 500)).toBe('warn');
+    expect(kennzahlTon('db_mb', 450)).toBe('navy');
+  });
+});
+
+describe('monatsAuswertung', () => {
+  const lauf = (datum: string, rest: Partial<HealthcheckLauf> = {}): HealthcheckLauf => ({
+    id: datum, firma: 'hetych.at', domain: 'www.hetych.at', datum, ampel: 'gruen',
+    db_mb: 323, seiten_ms_max: 1200, ssl_tage: 60, plugin_updates: 2, wartestellung: 0, bearbeitung: 4, as_fehler: 32,
+    speicher_mb: null, angriffe: null, angriffe_30t: null, angriffe_text: null,
+    alarme: null, neu: null, warnungen: null, bekannt: null, zusammenfassung: null, bericht: null, created_at: datum,
+    ...rest,
+  });
+
+  const laeufe = [
+    lauf('2026-11-30T23:30:00Z', { db_mb: 400 }),                       // 01.12. 00:30 Wiener Zeit
+    lauf('2026-12-03T07:10:00Z', { ampel: 'gelb', neu: 'Update offen | Sicherung fehlt. AH zuständig.', angriffe: 100 }),
+    lauf('2026-12-03T15:00:00Z', { ampel: 'rot', alarme: 'Seite nicht erreichbar', angriffe: 150, seiten_ms_max: 9000 }),
+    lauf('2026-12-04T07:10:00Z', { neu: 'Update offen', angriffe: 50, bekannt: 'Theme veraltet' }),
+    lauf('2026-12-31T23:30:00Z'),                                        // schon Jänner
+    lauf('2026-12-04T07:10:00Z', { firma: 'andere' }),
+  ];
+
+  it('zählt Tage in Wiener Zeit und wertet je Tag die schlechteste Ampel', () => {
+    const a = monatsAuswertung(laeufe, 'hetych.at', '2026-12');
+    expect(a.laeufe).toBe(4);
+    expect(a.pruef_tage).toBe(3);
+    expect(a.tage_im_monat).toBe(31);
+    expect([a.tage_gruen, a.tage_gelb, a.tage_rot]).toEqual([2, 0, 1]);
+    expect(a.erster?.db_mb).toBe(400);
+    expect(a.seiten_ms_max).toBe(9000);
+  });
+
+  it('summiert Angriffe je Tag nur einmal und nennt den stärksten Tag', () => {
+    const a = monatsAuswertung(laeufe, 'hetych.at', '2026-12');
+    expect(a.angriffe).toBe(200);
+    expect(a.angriffe_quelle).toBe('summe');
+    expect(a.angriffe_max_tag).toEqual({ tag: '2026-12-03', anzahl: 150 });
+  });
+
+  it('nimmt die 30-Tage-Zahl der Quelle, wenn es sie gibt', () => {
+    const a = monatsAuswertung([...laeufe, lauf('2026-12-20T07:00:00Z', { angriffe: 10, angriffe_30t: 4442 })], 'hetych.at', '2026-12');
+    expect(a.angriffe).toBe(4442);
+    expect(a.angriffe_quelle).toBe('30t');
+  });
+
+  it('führt Ereignisse einmal, in Kundenfassung und mit Tag', () => {
+    const a = monatsAuswertung(laeufe, 'hetych.at', '2026-12');
+    expect(a.ereignisse).toEqual([
+      { tag: '2026-12-03', art: 'neu', text: 'Update offen' },
+      { tag: '2026-12-03', art: 'neu', text: 'Sicherung fehlt.' },
+      { tag: '2026-12-03', art: 'alarm', text: 'Seite nicht erreichbar' },
+    ]);
+  });
+
+  it('liefert einen leeren Monat ohne Fehler', () => {
+    const a = monatsAuswertung(laeufe, 'hetych.at', '2026-10');
+    expect(a.laeufe).toBe(0);
+    expect(a.letzter).toBeNull();
+    expect(a.angriffe).toBeNull();
+  });
+
+  it('kennt Monatsnamen, Nachbarmonate und Monate mit Läufen', () => {
+    expect(monatsName('2027-01')).toBe('Jänner 2027');
+    expect(verschiebeMonat('2027-01', -1)).toBe('2026-12');
+    expect(verschiebeMonat('2026-12', 1)).toBe('2027-01');
+    expect(monateMitLaeufen(laeufe, 'hetych.at')).toEqual(['2027-01', '2026-12']);
+    expect(MONAT_MUSTER.test('2026-13')).toBe(false);
   });
 });

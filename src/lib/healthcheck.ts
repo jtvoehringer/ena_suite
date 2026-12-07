@@ -8,6 +8,12 @@ export const AMPELN: readonly Ampel[] = ['gruen', 'gelb', 'rot'];
 /** Hoster-Grenze für die Datenbankgröße (hetych.at, Meldung des Hosters vom 24.11.2026) */
 export const DB_GRENZE_MB = 1000;
 
+/** Abweichende Grenzen je Domain (Supabase-Gratis-Tarif: 500 MB); alle anderen: DB_GRENZE_MB */
+const DB_GRENZEN: Record<string, number> = { 'mgm-gumpoldskirchen.vercel.app': 500 };
+export function dbGrenzeMb(domain: string | null | undefined): number {
+  return (domain && DB_GRENZEN[domain]) || DB_GRENZE_MB;
+}
+
 export type HealthcheckLauf = {
   id: string;
   firma: string;
@@ -22,6 +28,14 @@ export type HealthcheckLauf = {
   wartestellung: number | null;
   bearbeitung: number | null;
   as_fehler: number | null;
+  /** Dateiablage in MB (Anwendungen mit eigener Ablage, z. B. Supabase Storage) */
+  speicher_mb: number | null;
+  /** Blockierte bzw. abgelehnte Zugriffe am Prüftag (Firewall, abgelehnte Anmeldungen) */
+  angriffe: number | null;
+  /** Dasselbe über die letzten 30 Tage, wenn die Quelle es liefert (Wordfence) */
+  angriffe_30t: number | null;
+  /** Ein Satz zu den Angriffen, kundentauglich */
+  angriffe_text: string | null;
   /** Punkte mit " | " getrennt */
   alarme: string | null;
   neu: string | null;
@@ -36,9 +50,10 @@ export type HealthcheckLaufInsert = Omit<HealthcheckLauf, 'id' | 'created_at'>;
 
 export const ZAHL_FELDER = [
   'db_mb', 'seiten_ms_max', 'ssl_tage', 'plugin_updates', 'wartestellung', 'bearbeitung', 'as_fehler',
+  'speicher_mb', 'angriffe', 'angriffe_30t',
 ] as const;
 export const TEXT_FELDER = [
-  'alarme', 'neu', 'warnungen', 'bekannt', 'zusammenfassung', 'bericht',
+  'alarme', 'neu', 'warnungen', 'bekannt', 'zusammenfassung', 'bericht', 'angriffe_text',
 ] as const;
 const PFLICHT_FELDER = ['firma', 'domain', 'datum', 'ampel'] as const;
 const ALLE_FELDER = new Set<string>([...PFLICHT_FELDER, ...ZAHL_FELDER, ...TEXT_FELDER]);
@@ -108,8 +123,8 @@ export function pruefeLauf(eingabe: unknown): Pruefergebnis {
       zahlen[k] = null;
       continue;
     }
-    // Nur db_mb darf Nachkommastellen haben (Spalte NUMERIC(10,1)), der Rest ist ganzzahlig
-    zahlen[k] = k === 'db_mb' ? Math.round(v * 10) / 10 : Math.round(v);
+    // Nur die MB-Werte dürfen Nachkommastellen haben (Spalten NUMERIC(10,1)), der Rest ist ganzzahlig
+    zahlen[k] = k === 'db_mb' || k === 'speicher_mb' ? Math.round(v * 10) / 10 : Math.round(v);
   }
 
   const texte = {} as Record<(typeof TEXT_FELDER)[number], string | null>;
@@ -189,10 +204,10 @@ export function zahl(v: number | null | undefined, einheit = ''): string {
 }
 
 /** Ton einer Kennzahl für die Kachel: über Schwelle gelb/rot */
-export function kennzahlTon(feld: 'db_mb' | 'seiten_ms_max' | 'ssl_tage' | 'plugin_updates' | 'wartestellung', v: number | null): 'navy' | 'warn' | 'crit' {
+export function kennzahlTon(feld: 'db_mb' | 'seiten_ms_max' | 'ssl_tage' | 'plugin_updates' | 'wartestellung', v: number | null, dbGrenze = DB_GRENZE_MB): 'navy' | 'warn' | 'crit' {
   if (v === null) return 'navy';
   switch (feld) {
-    case 'db_mb':          return v >= DB_GRENZE_MB ? 'crit' : v >= DB_GRENZE_MB * 0.8 ? 'warn' : 'navy';
+    case 'db_mb':          return v >= dbGrenze ? 'crit' : v >= dbGrenze * 0.8 ? 'warn' : 'navy';
     case 'seiten_ms_max':  return v >= 5000 ? 'crit' : v >= 2000 ? 'warn' : 'navy';
     case 'ssl_tage':       return v < 7 ? 'crit' : v < 21 ? 'warn' : 'navy';
     case 'plugin_updates': return v > 0 ? 'warn' : 'navy';
@@ -228,4 +243,118 @@ export function kundenPunkt(punkt: string): string | null {
 
 export function kundenPunkte(text: string | null | undefined): string[] {
   return punkte(text).map(kundenPunkt).filter((p): p is string => p !== null);
+}
+
+/*
+ * Monatsbericht je Firma: fasst die Prüfläufe eines Kalendermonats (Wiener
+ * Zeit) zusammen. Grundlage sind nur die gespeicherten Läufe – fehlt ein
+ * Tag, fehlt er auch hier (pruef_tage < tage_im_monat).
+ */
+
+/** JJJJ-MM-TT in Wiener Zeit (en-CA liefert genau dieses Format) */
+export function wienerTag(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+}
+
+export const MONAT_MUSTER = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** „Dezember 2026“ aus „2026-12“ */
+export function monatsName(monat: string): string {
+  const [j, m] = monat.split('-').map(Number);
+  return new Intl.DateTimeFormat('de-AT', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(j, m - 1, 15)));
+}
+
+/** Nachbarmonat: verschiebeMonat('2027-01', -1) = '2026-12' */
+export function verschiebeMonat(monat: string, um: number): string {
+  const [j, m] = monat.split('-').map(Number);
+  const d = new Date(Date.UTC(j, m - 1 + um, 15));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export type MonatsEreignis = { tag: string; art: 'alarm' | 'neu'; text: string };
+
+export type Monatsauswertung = {
+  firma: string;
+  domain: string | null;
+  monat: string;
+  tage_im_monat: number;
+  laeufe: number;
+  pruef_tage: number;
+  /** Tage nach der schlechtesten Ampel des Tages */
+  tage_gruen: number;
+  tage_gelb: number;
+  tage_rot: number;
+  erster: HealthcheckLauf | null;
+  letzter: HealthcheckLauf | null;
+  seiten_ms_max: number | null;
+  /** Blockierte bzw. abgelehnte Zugriffe im Monat; null = keine Angaben in den Läufen */
+  angriffe: number | null;
+  /** '30t' = 30-Tage-Zahl der Quelle beim letzten Lauf, 'summe' = Summe der Tageswerte */
+  angriffe_quelle: '30t' | 'summe' | null;
+  angriffe_max_tag: { tag: string; anzahl: number } | null;
+  angriffe_text: string | null;
+  /** Alarme und Neuigkeiten in zeitlicher Reihenfolge, Kundenfassung, jeder Text nur einmal */
+  ereignisse: MonatsEreignis[];
+};
+
+const RANG: Record<Ampel, number> = { gruen: 0, gelb: 1, rot: 2 };
+
+export function monatsAuswertung(alle: HealthcheckLauf[], firma: string, monat: string): Monatsauswertung {
+  const laeufe = alle
+    .filter(l => l.firma === firma && wienerTag(l.datum).startsWith(monat))
+    .sort((a, b) => Date.parse(a.datum) - Date.parse(b.datum));
+  const [j, m] = monat.split('-').map(Number);
+  const tage_im_monat = new Date(Date.UTC(j, m, 0)).getUTCDate();
+
+  const jeTag = new Map<string, HealthcheckLauf[]>();
+  for (const l of laeufe) {
+    const t = wienerTag(l.datum);
+    jeTag.set(t, [...(jeTag.get(t) ?? []), l]);
+  }
+  let tage_gruen = 0, tage_gelb = 0, tage_rot = 0;
+  let angriffe_max_tag: Monatsauswertung['angriffe_max_tag'] = null;
+  let summe = 0, mitAngabe = 0;
+  for (const [tag, ls] of jeTag) {
+    const schlecht = Math.max(...ls.map(l => RANG[l.ampel]));
+    if (schlecht === 2) tage_rot++; else if (schlecht === 1) tage_gelb++; else tage_gruen++;
+    // je Tag zählt der letzte Lauf mit Angabe (ein zweiter Lauf am selben Tag zählt nicht doppelt)
+    const a = [...ls].reverse().find(l => l.angriffe !== null)?.angriffe;
+    if (a !== undefined && a !== null) {
+      summe += a; mitAngabe++;
+      if (!angriffe_max_tag || a > angriffe_max_tag.anzahl) angriffe_max_tag = { tag, anzahl: a };
+    }
+  }
+
+  const letzter = laeufe.at(-1) ?? null;
+  const letzter30 = [...laeufe].reverse().find(l => l.angriffe_30t !== null)?.angriffe_30t ?? null;
+  const angriffe = letzter30 !== null ? letzter30 : mitAngabe > 0 ? summe : null;
+  const angriffe_quelle = letzter30 !== null ? '30t' : mitAngabe > 0 ? 'summe' : null;
+
+  const gesehen = new Set<string>();
+  const ereignisse: MonatsEreignis[] = [];
+  for (const l of laeufe) {
+    for (const [art, text] of [['alarm', l.alarme], ['neu', l.neu]] as const) {
+      for (const p of kundenPunkte(text)) {
+        if (gesehen.has(p)) continue;
+        gesehen.add(p);
+        ereignisse.push({ tag: wienerTag(l.datum), art, text: p });
+      }
+    }
+  }
+
+  const zeiten = laeufe.map(l => l.seiten_ms_max).filter((v): v is number => v !== null);
+  return {
+    firma, domain: letzter?.domain ?? null, monat, tage_im_monat,
+    laeufe: laeufe.length, pruef_tage: jeTag.size, tage_gruen, tage_gelb, tage_rot,
+    erster: laeufe[0] ?? null, letzter,
+    seiten_ms_max: zeiten.length > 0 ? Math.max(...zeiten) : null,
+    angriffe, angriffe_quelle, angriffe_max_tag,
+    angriffe_text: [...laeufe].reverse().find(l => l.angriffe_text)?.angriffe_text ?? null,
+    ereignisse,
+  };
+}
+
+/** Monate (JJJJ-MM, jüngster zuerst), in denen es für die Firma Läufe gibt */
+export function monateMitLaeufen(alle: Pick<HealthcheckLauf, 'firma' | 'datum'>[], firma: string): string[] {
+  return [...new Set(alle.filter(l => l.firma === firma).map(l => wienerTag(l.datum).slice(0, 7)))].sort().reverse();
 }
