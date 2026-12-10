@@ -38,36 +38,40 @@ export default async function HealthCheckVerlaufPage() {
               <p className="px-5 py-4 text-[13px] text-ink-3">Noch keine Prüfläufe eingetragen.</p>
             ) : (
               <div className="overflow-x-auto">
+                {/* Zusammenfassung nimmt die Restbreite und bricht um; die übrigen Spalten bleiben so schmal wie ihr Inhalt. */}
                 <table className="w-full text-[13.5px]">
                   <thead>
                     <tr>
                       <Th>Zeitpunkt</Th>
-                      <Th>Firma</Th>
-                      <Th>Ampel</Th>
-                      <Th num>DB</Th>
-                      <Th num>Langsamste Seite</Th>
-                      <Th num>SSL</Th>
-                      <Th num>Updates</Th>
-                      <Th num>Angriffe</Th>
-                      <Th>Zusammenfassung</Th>
+                      <Th className="px-2!">Firma</Th>
+                      <Th className="px-2!">Ampel</Th>
+                      <Th num className="px-2!">DB</Th>
+                      <Th num className="px-2!" title="Langsamste Seite">Max. Seite</Th>
+                      <Th num className="px-2!">SSL</Th>
+                      <Th num className="px-2!">Updates</Th>
+                      <Th num className="px-2!">Angriffe</Th>
+                      <Th className="w-full px-2!">Zusammenfassung</Th>
                       <Th><span className="sr-only">PDF</span></Th>
                     </tr>
                   </thead>
                   <tbody>
                     {laden.laeufe.map(l => (
                       <Tr key={l.id}>
-                        <Td className="num text-[12.5px] whitespace-nowrap">{zeitpunkt(l.datum)}</Td>
-                        <Td className="whitespace-nowrap">
-                          <div className="font-medium text-ink">{l.firma}</div>
-                          <div className="font-mono text-[11.5px] text-ink-3">{l.domain}</div>
+                        <Td className="num text-[12.5px] whitespace-nowrap">
+                          {/* Datum und Uhrzeit untereinander, damit die Spalte schmal bleibt */}
+                          {zeitpunkt(l.datum).split(', ').map((teil, i) => <div key={i}>{teil}</div>)}
                         </Td>
-                        <Td><Badge tone={AMPEL_TON[l.ampel]}>{AMPEL_LABEL[l.ampel]}</Badge></Td>
-                        <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('db_mb', l.db_mb, dbGrenzeMb(l.domain))])}>{zahl(l.db_mb, 'MB')}</Td>
-                        <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('seiten_ms_max', l.seiten_ms_max)])}>{zahl(l.seiten_ms_max, 'ms')}</Td>
-                        <Td num className={cn('whitespace-nowrap', TON_KLASSE[kennzahlTon('ssl_tage', l.ssl_tage)])}>{zahl(l.ssl_tage, 'T')}</Td>
-                        <Td num>{zahl(l.plugin_updates)}</Td>
-                        <Td num>{zahl(l.angriffe)}</Td>
-                        <Td className="text-ink-2 min-w-[280px]">{l.zusammenfassung ?? '–'}</Td>
+                        <Td className="min-w-[150px] px-2!">
+                          <div className="font-medium text-ink">{l.firma}</div>
+                          <div className="font-mono text-[11.5px] text-ink-3 [overflow-wrap:anywhere]">{l.domain}</div>
+                        </Td>
+                        <Td className="px-2!"><Badge tone={AMPEL_TON[l.ampel]}>{AMPEL_LABEL[l.ampel]}</Badge></Td>
+                        <Td num className={cn('whitespace-nowrap px-2!', TON_KLASSE[kennzahlTon('db_mb', l.db_mb, dbGrenzeMb(l.domain))])}>{zahl(l.db_mb, 'MB')}</Td>
+                        <Td num className={cn('whitespace-nowrap px-2!', TON_KLASSE[kennzahlTon('seiten_ms_max', l.seiten_ms_max)])}>{zahl(l.seiten_ms_max, 'ms')}</Td>
+                        <Td num className={cn('whitespace-nowrap px-2!', TON_KLASSE[kennzahlTon('ssl_tage', l.ssl_tage)])}>{zahl(l.ssl_tage, 'T')}</Td>
+                        <Td num className="px-2!">{zahl(l.plugin_updates)}</Td>
+                        <Td num className="px-2!">{zahl(l.angriffe)}</Td>
+                        <Td className="text-ink-2 min-w-[240px] px-2! text-[13px] leading-snug">{l.zusammenfassung ?? '–'}</Td>
                         <Td className="whitespace-nowrap">
                           <a
                             href={`/health-check/pdf/${l.id}`}
