@@ -12,6 +12,7 @@ const TYPE_LABELS: Record<string, string> = {
   kontokorrent: 'Kontokorrent',
   kreditkarte:  'Kreditkarte',
   kreditkonto:  'Kreditkonto',
+  zahlungsdienst: 'Zahlungsdienst',
 };
 
 export default function UmbuchungForm({

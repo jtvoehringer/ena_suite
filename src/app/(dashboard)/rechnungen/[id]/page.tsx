@@ -6,6 +6,9 @@ import { redirect, notFound } from 'next/navigation';
 import Link from 'next/link';
 import RechnungDetailClient from './RechnungDetailClient';
 import { auswaehlbareKategorien } from '@/lib/kategorien';
+import SepaEinzugCard from './SepaEinzugCard';
+import { istStripeMandant } from '@/lib/stripe/server';
+import { einzugVerhindert } from '@/lib/stripe/einzug';
 
 export default async function RechnungDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -61,6 +64,30 @@ export default async function RechnungDetailPage({ params }: { params: Promise<{
     .eq('client_id', membership.client_id)
     .order('created_at', { ascending: true });
 
+  // SEPA-Einzug über Stripe – nur für den Mandanten mit Stripe-Konto
+  // und nur, wenn der Kunde für den Einzug vorgesehen ist oder schon
+  // einmal eingezogen wurde.
+  let sepa: React.ReactNode = null;
+  if (istStripeMandant(membership.client_id) && invoice.customer_id) {
+    const { data: kunde } = await admin.from('customers')
+      .select('sepa_einzug, sepa_mandat_status, stripe_customer_id, stripe_payment_method_id, stripe_mandat_id')
+      .eq('id', invoice.customer_id).maybeSingle();
+    if (kunde && (kunde.sepa_einzug || invoice.einzug_status)) {
+      sepa = (
+        <div className="mb-5">
+          <SepaEinzugCard
+            invoiceId={invoice.id}
+            einzugStatus={invoice.einzug_status ?? null}
+            einzugAm={invoice.einzug_am ?? null}
+            einzugFehler={invoice.einzug_fehler ?? null}
+            gebuehr={invoice.stripe_gebuehr != null ? Number(invoice.stripe_gebuehr) : null}
+            verhindert={einzugVerhindert(invoice, kunde)}
+          />
+        </div>
+      );
+    }
+  }
+
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
@@ -72,6 +99,7 @@ export default async function RechnungDetailPage({ params }: { params: Promise<{
           {invoice.invoice_number || 'Entwurf'}
         </h1>
       </div>
+      {sepa}
       <RechnungDetailClient
         attachments={attachments ?? []}
         accounts={accounts ?? []}

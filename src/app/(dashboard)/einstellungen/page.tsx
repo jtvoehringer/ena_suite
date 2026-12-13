@@ -5,6 +5,9 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import EinstellungenForm from './EinstellungenForm';
+import StripeEinstellungenCard from './StripeEinstellungenCard';
+import { istStripeMandant } from '@/lib/stripe/server';
+import { auswaehlbareKategorien } from '@/lib/kategorien';
 
 export default async function EinstellungenPage() {
   const supabase = await createClient();
@@ -94,6 +97,31 @@ export default async function EinstellungenPage() {
     // Buchungen konnten nicht geladen werden → Hinweis wird ohne Betrag angezeigt
   }
 
+  // Stripe-SEPA – nur für den Mandanten mit Stripe-Konto
+  let stripeKarte: React.ReactNode = null;
+  if (istStripeMandant(client.id)) {
+    const [{ data: konten }, { data: kategorien }, { data: st }] = await Promise.all([
+      supabase.from('accounts').select('id, name, type')
+        .eq('client_id', client.id).eq('is_active', true).order('name'),
+      supabase.from('categories').select('id, name').eq('type', 'income').order('sort_order'),
+      supabase.from('stripe_einstellungen').select('*').eq('client_id', client.id).maybeSingle(),
+    ]);
+    stripeKarte = (
+      <div className="mt-6">
+        <StripeEinstellungenCard
+          clientId={client.id}
+          konten={konten ?? []}
+          kategorien={await auswaehlbareKategorien(supabase, client.id, kategorien, [st?.einnahmen_kategorie_id])}
+          initial={{
+            stripe_konto_id: st?.stripe_konto_id ?? null,
+            auszahlung_konto_id: st?.auszahlung_konto_id ?? null,
+            einnahmen_kategorie_id: st?.einnahmen_kategorie_id ?? null,
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <div className="mb-6">
@@ -101,6 +129,7 @@ export default async function EinstellungenPage() {
         <p className="text-ink-2 text-sm">Buchführungs-Einstellungen für {client.company_name}</p>
       </div>
       <EinstellungenForm client={client} branding={branding ?? null} currentYearRevenue={currentYearRevenue} userEmail={user.email ?? ''} />
+      {stripeKarte}
     </div>
   );
 }

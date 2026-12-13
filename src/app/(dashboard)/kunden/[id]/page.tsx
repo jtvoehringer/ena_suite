@@ -10,6 +10,8 @@ import StammsatzDateien from '../../StammsatzDateien';
 import StammsatzAktivitaeten from '../../StammsatzAktivitaeten';
 import { kundenAktivitaeten } from '@/lib/stammsatz-aktivitaeten';
 import StammsatzRechnungen, { type StammsatzRechnung } from '../../StammsatzRechnungen';
+import SepaMandatCard from './SepaMandatCard';
+import { istStripeMandant } from '@/lib/stripe/server';
 
 export default async function KundeBearbeitenPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -108,6 +110,18 @@ export default async function KundeBearbeitenPage({ params }: { params: Promise<
         <h1 className="text-2xl font-semibold text-navy tracking-[-0.01em]">{customer.name}</h1>
       </div>
       <KundeForm clientId={membership.client_id} initial={initial} />
+
+      {istStripeMandant(membership.client_id) && (
+        <div className="mt-5">
+          <SepaMandatCard
+            customerId={customer.id}
+            sepaEinzug={!!customer.sepa_einzug}
+            status={customer.sepa_mandat_status ?? 'keins'}
+            referenz={customer.sepa_mandat_referenz ?? null}
+            last4={customer.sepa_iban_last4 ?? null}
+          />
+        </div>
+      )}
 
       <div className="mt-5">
         <StammsatzDateien

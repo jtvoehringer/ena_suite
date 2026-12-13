@@ -84,7 +84,7 @@ export type VersandPruefung = { ok: boolean; fehler?: string };
  */
 export async function versandProtokollieren(
   admin: AdminClient,
-  args: { clientId: string; userId: string; zweck: Versandzweck; empfaenger: string },
+  args: { clientId: string; userId: string | null; zweck: Versandzweck; empfaenger: string },
 ): Promise<VersandPruefung> {
   const { error } = await admin.rpc('email_versand_protokollieren', {
     p_client_id:  args.clientId,

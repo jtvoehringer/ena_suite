@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { parseBetrag } from '@/lib/parsers/betrag';
 
-type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto';
+type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto' | 'zahlungsdienst';
 
 type AccountInput = {
   id?: string;
@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<AccountType, string> = {
   kontokorrent: 'Kontokorrent (Girokonto)',
   kreditkarte:  'Kreditkarte',
   kreditkonto:  'Kreditkonto (Darlehen)',
+  zahlungsdienst: 'Zahlungsdienst (z. B. Stripe-Guthaben)',
 };
 
 export default function KontoForm({

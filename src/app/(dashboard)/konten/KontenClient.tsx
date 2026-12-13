@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { meldeFehler } from '@/lib/fehler';
 import { CreditCard, Pencil, X, Scale } from 'lucide-react';
 
-type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto';
+type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto' | 'zahlungsdienst';
 
 type Account = {
   id: string;
@@ -22,12 +22,14 @@ const TYPE_LABELS: Record<AccountType, string> = {
   kontokorrent: 'Kontokorrent',
   kreditkarte:  'Kreditkarte',
   kreditkonto:  'Kreditkonto',
+  zahlungsdienst: 'Zahlungsdienst',
 };
 
 const TYPE_BADGE: Record<AccountType, string> = {
   kontokorrent: 'bg-blue-50 text-blue-700',
   kreditkarte:  'bg-purple-50 text-purple-700',
   kreditkonto:  'bg-amber-50 text-amber-700',
+  zahlungsdienst: 'bg-emerald-50 text-emerald-700',
 };
 
 export default function KontenClient({ accounts }: { accounts: Account[] }) {
