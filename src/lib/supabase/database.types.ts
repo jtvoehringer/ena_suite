@@ -17,7 +17,7 @@ export type UstStatus = 'kleinunternehmer' | 'regelbesteuerung';
 export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'cancelled';
 export type IncomingInvoiceStatus = 'open' | 'paid' | 'cancelled';
 export type ReceiptStatus = 'pending' | 'processing' | 'processed' | 'booked' | 'error';
-export type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto';
+export type AccountType = 'kontokorrent' | 'kreditkarte' | 'kreditkonto' | 'zahlungsdienst';
 
 export type Tenant = {
   id: string;
@@ -255,8 +255,36 @@ export type Customer = {
   uid_number: string | null;
   notes: string | null;
   is_active: boolean;
+  // Stripe-SEPA (Migration stripe_sepa_einzug)
+  sepa_einzug: boolean;
+  stripe_customer_id: string | null;
+  stripe_payment_method_id: string | null;
+  stripe_mandat_id: string | null;
+  sepa_mandat_status: SepaMandatStatus;
+  sepa_mandat_referenz: string | null;
+  sepa_iban_last4: string | null;
+  sepa_mandat_seit: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type SepaMandatStatus = 'keins' | 'angefragt' | 'aktiv' | 'inaktiv';
+export type EinzugStatus = 'eingereicht' | 'erfolgreich' | 'fehlgeschlagen' | 'rueckbuchung';
+
+export type StripeEinstellungen = {
+  client_id: string;
+  stripe_konto_id: string | null;
+  auszahlung_konto_id: string | null;
+  einnahmen_kategorie_id: string | null;
+  updated_at: string;
+};
+
+export type StripeEvent = {
+  id: string;
+  type: string;
+  received_at: string;
+  processed_at: string | null;
+  fehler: string | null;
 };
 
 export type Supplier = {
@@ -316,6 +344,12 @@ export type Invoice = {
   sent_to: string | null;
   /** Dauerauftrag, aus dem die Rechnung entstanden ist */
   recurring_id: string | null;
+  // Stripe-SEPA (Migration stripe_sepa_einzug)
+  stripe_payment_intent_id: string | null;
+  einzug_status: EinzugStatus | null;
+  einzug_am: string | null;
+  einzug_fehler: string | null;
+  stripe_gebuehr: number | null;
   created_at: string;
   updated_at: string;
   // Joins (optional)
@@ -1175,6 +1209,18 @@ export type Database = {
         Update: Partial<Asset>;
         Relationships: [];
       };
+      stripe_einstellungen: {
+        Row: StripeEinstellungen;
+        Insert: Partial<StripeEinstellungen> & { client_id: string };
+        Update: Partial<StripeEinstellungen>;
+        Relationships: [];
+      };
+      stripe_events: {
+        Row: StripeEvent;
+        Insert: { id: string; type: string; processed_at?: string | null; fehler?: string | null };
+        Update: Partial<StripeEvent>;
+        Relationships: [];
+      };
       healthcheck_laeufe: {
         Row: HealthcheckLauf;
         Insert: HealthcheckLaufInsert;
@@ -1252,6 +1298,11 @@ export type Database = {
       rechnung_bezahlt_buchen: {
         // Migration 041: optional das Konto, mit dem bezahlt wurde
         Args: { p_invoice_id: string; p_category_id: string; p_paid_date: string; p_account_id?: string | null };
+        Returns: string;
+      };
+      // Migration stripe_sepa_einzug – nur service_role (Webhook)
+      stripe_zahlung_buchen: {
+        Args: { p_invoice_id: string; p_paid_date: string; p_category_id: string; p_account_id: string | null; p_stripe_ref: string };
         Returns: string;
       };
       // Migration 026 – Aggregation serverseitig statt im Browser

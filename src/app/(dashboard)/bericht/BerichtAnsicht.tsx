@@ -12,7 +12,7 @@ import { Badge, BarChart, Card, CardHeader, Kv, Legend, Note, Td, Th, Tile, Tr }
 import DruckenKnopf from './DruckenKnopf';
 
 const MONATE = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const KONTO_TYP: Record<string, string> = { kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto' };
+const KONTO_TYP: Record<string, string> = { kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto', zahlungsdienst: 'Zahlungsdienst' };
 const datum = (iso: string | null) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 const eur = (n: number) => formatCurrency(n);

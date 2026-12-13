@@ -16,7 +16,7 @@ type Supplier = { id: string; name: string; contact_person: string | null };
 type Konto = { id: string; name: string; type: string };
 
 const KONTO_ART: Record<string, string> = {
-  kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto',
+  kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto', zahlungsdienst: 'Zahlungsdienst',
 };
 
 type OutgoingInvoice = {

@@ -60,7 +60,7 @@ type Category = { id: string; name: string; type: string; vat_rate: number };
 
 type Konto = { id: string; name: string; type: string };
 const KONTO_ART: Record<string, string> = {
-  kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto',
+  kontokorrent: 'Girokonto', kreditkarte: 'Kreditkarte', kreditkonto: 'Kreditkonto', zahlungsdienst: 'Zahlungsdienst',
 };
 
 type Anhang = {

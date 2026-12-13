@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/stripe/tageslauf", "schedule": "30 7 * * *" }
+  ]
+}

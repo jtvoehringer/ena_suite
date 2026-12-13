@@ -34,7 +34,7 @@ export async function proxy(request: NextRequest) {
   // Nicht eingeloggt & nicht auf einer Auth-Seite → Login
   // Öffentlich erreichbar – sonst landet man beim Aufruf der
   // Anmeldeseite in einer Weiterleitungsschleife.
-  const publicPaths = ['/login', '/passwort-vergessen', '/passwort-neu'];
+  const publicPaths = ['/login', '/passwort-vergessen', '/passwort-neu', '/sepa-mandat'];
   if (!user && !publicPaths.some(p => request.nextUrl.pathname.startsWith(p))) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
