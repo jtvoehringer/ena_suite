@@ -28,6 +28,14 @@ export default async function BuchungNeuPage() {
     .order('type')
     .order('sort_order');
 
+  // Zahlungskonten (Migration 016): Über welches Konto lief die Zahlung?
+  const { data: accounts } = await supabase
+    .from('accounts')
+    .select('id, name, type')
+    .eq('client_id', client.id)
+    .eq('is_active', true)
+    .order('name');
+
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <div className="mb-6">
@@ -37,7 +45,7 @@ export default async function BuchungNeuPage() {
         </h1>
         <p className="text-ink-2 text-sm mt-0.5">Neue Einnahme oder Ausgabe eingeben</p>
       </div>
-      <BuchungForm clientId={client.id} categories={await auswaehlbareKategorien(supabase, client.id, categories)} bookingMode={client.booking_mode ?? 'netto'} />
+      <BuchungForm clientId={client.id} categories={await auswaehlbareKategorien(supabase, client.id, categories)} bookingMode={client.booking_mode ?? 'netto'} accounts={accounts ?? []} />
     </div>
   );
 }

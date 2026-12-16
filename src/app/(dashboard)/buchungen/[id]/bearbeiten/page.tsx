@@ -24,13 +24,22 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
   // Buchung laden – nur wenn sie dem Mandanten gehört
   const { data: transaction } = await supabase
     .from('transactions')
-    .select('id, type, amount_net, vat_rate, vat_amount, booking_date, description, is_locked, category_id, is_eauto, ust_kennzeichen, bewirtung_anlass, bewirtung_teilnehmer, reise_typ, reise_ziel, reise_zweck, reise_von, reise_bis, reise_km, reise_stunden')
+    .select('id, type, amount_net, vat_rate, vat_amount, booking_date, description, is_locked, category_id, is_eauto, ust_kennzeichen, bewirtung_anlass, bewirtung_teilnehmer, reise_typ, reise_ziel, reise_zweck, reise_von, reise_bis, reise_km, reise_stunden, account_id, is_reconciled')
     .eq('id', id)
     .eq('client_id', client.id)
     .maybeSingle();
 
   if (!transaction) notFound();
   if (transaction.is_locked) redirect('/buchungen');
+
+  // Aktive Konten – plus das bisher zugeordnete, falls es inzwischen
+  // deaktiviert wurde (sonst ginge die Zuordnung beim Speichern verloren).
+  const { data: accounts } = await supabase
+    .from('accounts')
+    .select('id, name, type, is_active')
+    .eq('client_id', client.id)
+    .order('name');
+  const kontoAuswahl = (accounts ?? []).filter(a => a.is_active || a.id === transaction.account_id);
 
   const { data: categories } = await supabase
     .from('categories')
@@ -63,6 +72,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
         attachmentsEnabled={true}
         attachments={attachments ?? []}
         clientId={client.id}
+        accounts={kontoAuswahl}
       />
     </div>
   );

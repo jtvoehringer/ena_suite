@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Receipt, Calculator, ArrowUpCircle, ArrowDownCircle, BatteryCharging, Check, X } from 'lucide-react';
 import BelegUpload from './BelegUpload';
+import KontoAuswahl, { type KontoOption } from '@/components/KontoAuswahl';
 import {
   berechneKilometergeld, berechneDiaeten, berechneEAutoVorsteuer,
   vorgeschlagenerSteuersatz, reiseSaetzeFuer,
@@ -26,6 +27,8 @@ type Transaction = {
   reise_stunden?: number | null;
   is_eauto?: boolean | null;
   ust_kennzeichen?: string | null;
+  account_id?: string | null;
+  is_reconciled?: boolean | null;
 };
 type Attachment = { id: string; file_name: string; storage_path: string; uploaded_at: string };
 const BEWIRTUNG_KATEGORIE_NAME = 'Bewirtungsspesen (Geschäftsessen)';
@@ -36,7 +39,7 @@ function eur(val: number) {
 }
 
 export default function BuchungBearbeitenForm({
-  transaction, clientId, bookingMode, categories, attachmentsEnabled, attachments,
+  transaction, clientId, bookingMode, categories, attachmentsEnabled, attachments, accounts = [],
 }: {
   transaction: Transaction;
   clientId: string;
@@ -44,6 +47,7 @@ export default function BuchungBearbeitenForm({
   categories: Category[];
   attachmentsEnabled: boolean;
   attachments: Attachment[];
+  accounts?: KontoOption[];
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -59,6 +63,8 @@ export default function BuchungBearbeitenForm({
   const [amount, setAmount]           = useState(initAmount);
   const [vatRate, setVatRate]         = useState(transaction.vat_rate);
   const [description, setDescription] = useState(transaction.description ?? '');
+  const [accountId, setAccountId]     = useState(transaction.account_id ?? '');
+  const kontoGeaendert = accountId !== (transaction.account_id ?? '');
   const [loading, setLoading]         = useState(false);
   const [error, setError]             = useState('');
   const [bewirtungAnlass, setBewirtungAnlass]         = useState(transaction.bewirtung_anlass ?? '');
@@ -189,6 +195,10 @@ export default function BuchungBearbeitenForm({
         reise_stunden: isReisekosten && reiseTyp === 'diaeten' ? parseFloat(reiseStunden) : null,
         is_eauto:      isEAuto,
         ust_kennzeichen: ustKennzeichen,
+        account_id:    accountId || null,
+        // Abgleich gilt für das bisherige Konto – nach einem Kontowechsel
+        // muss die Buchung auf dem neuen Konto erneut abgehakt werden.
+        ...(kontoGeaendert ? { is_reconciled: false } : {}),
       })
       .eq('id', transaction.id);
 
@@ -492,6 +502,14 @@ export default function BuchungBearbeitenForm({
           onChange={e => setDescription(e.target.value)}
           className="w-full border border-line-2 rounded-lg px-4 py-2.5 text-sm focus:outline-hidden focus:border-signal focus:ring-2 focus:ring-signal/30" />
       </div>
+
+      {/* Zahlungskonto – Grundlage der Kontoabstimmung */}
+      <KontoAuswahl
+        id="buchungBearbeitenForm-konto" accounts={accounts} value={accountId} onChange={setAccountId} typ={type}
+        hinweis={kontoGeaendert && transaction.is_reconciled
+          ? 'Die Buchung war bereits abgeglichen – auf dem neuen Konto muss sie in der Kontoabstimmung erneut abgehakt werden.'
+          : undefined}
+      />
 
       {/* Belegverwaltung */}
       {attachmentsEnabled && (
