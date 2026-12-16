@@ -34,7 +34,7 @@ export default async function BuchungslistePage({
     .select(`
       id, type, amount_net, vat_rate, vat_amount, amount_gross,
       booking_date, description, is_locked, is_private, is_eauto,
-      beleg_jahr, beleg_nr, asset_id,
+      beleg_jahr, beleg_nr, asset_id, account_id, is_reconciled,
       categories ( name, konto_nr )
     `)
     .eq('client_id', client.id)
@@ -49,6 +49,13 @@ export default async function BuchungslistePage({
     .eq('client_id', client.id)
     .not('transaction_id', 'is', null);
   const anlageJeBuchung = Object.fromEntries((anlagenLinks ?? []).map(a => [a.transaction_id as string, a.id]));
+
+  // Zahlungskonten (auch inaktive – ältere Buchungen können darauf zeigen)
+  const { data: accounts } = await supabase
+    .from('accounts')
+    .select('id, name, type, is_active')
+    .eq('client_id', client.id)
+    .order('name');
 
   // Verfügbare Jahre (leichte Abfrage – nur Datum)
   const { data: allDates } = await supabase
@@ -95,6 +102,7 @@ export default async function BuchungslistePage({
       <BuchungslisteClient
         transactions={transactions ?? []}
         anlageJeBuchung={anlageJeBuchung}
+        accounts={accounts ?? []}
         year={year}
         availableYears={availableYears.length > 0 ? availableYears : [year]}
       />

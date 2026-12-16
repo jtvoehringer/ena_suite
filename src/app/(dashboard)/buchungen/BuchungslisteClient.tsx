@@ -8,8 +8,9 @@ import { formatCurrency } from '@/lib/utils';
 import { Badge, Button, Card, Td, Th, Tr } from '@/components/ui';
 import {
   ChevronLeft, ChevronRight, Download, Inbox, Pencil, X, Lock,
-  ArrowUpCircle, ArrowDownCircle,
+  ArrowUpCircle, ArrowDownCircle, Landmark, CheckCheck,
 } from 'lucide-react';
+import { type KontoOption } from '@/components/KontoAuswahl';
 
 type Transaction = {
   id: string;
@@ -27,6 +28,9 @@ type Transaction = {
   beleg_nr: number | null;
   /** AfA-Buchung (Welle 8): Anlage, deren Jahres-AfA das ist */
   asset_id?: string | null;
+  /** Zahlungskonto (Migration 016) – Grundlage der Kontoabstimmung */
+  account_id?: string | null;
+  is_reconciled?: boolean | null;
   categories: { name: string; konto_nr?: string | null } | null;
 };
 
@@ -36,17 +40,22 @@ const belegNr = (t: { beleg_jahr: number | null; beleg_nr: number | null }) =>
   // unterscheidbar. Volle Form (2026/00001) traegt der BMD-Export.
   t.beleg_nr == null ? '—' : `B-${t.beleg_nr}`;
 
+// AfA-Buchungen haben bewusst kein Zahlungskonto – sie zählen nicht als „fehlt“.
+const ohneKonto = (t: Transaction) => !t.account_id && !t.asset_id;
+
 const MONTHS = ['Alle','Jän','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 
 export default function BuchungslisteClient({
   transactions,
   anlageJeBuchung = {},
+  accounts = [],
   year,
   availableYears,
 }: {
   transactions: Transaction[];
   /** Buchungs-ID → Anlagen-ID (verknüpfte Anschaffungen, Welle 7b) */
   anlageJeBuchung?: Record<string, string>;
+  accounts?: KontoOption[];
   year: number;
   availableYears: number[];
 }) {
@@ -56,6 +65,9 @@ export default function BuchungslisteClient({
 
   const [filterMonth, setFilterMonth] = useState(0);
   const [filterType,  setFilterType]  = useState<'all' | 'income' | 'expense'>('all');
+  // '' = alle, 'ohne' = ohne Zahlungskonto, sonst Konto-ID
+  const [filterKonto, setFilterKonto] = useState('');
+  const kontoName = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
   const [deletingId,  setDeletingId]  = useState<string | null>(null);
 
   // Jahr-Wechsel über URL → Server lädt nur das gewählte Jahr
@@ -68,20 +80,24 @@ export default function BuchungslisteClient({
     const month = d.getMonth() + 1;
     if (filterMonth > 0 && month !== filterMonth) return false;
     if (filterType !== 'all' && t.type !== filterType) return false;
+    if (filterKonto === 'ohne' && !ohneKonto(t)) return false;
+    if (filterKonto && filterKonto !== 'ohne' && t.account_id !== filterKonto) return false;
     return true;
-  }), [transactions, filterMonth, filterType]);
+  }), [transactions, filterMonth, filterType, filterKonto]);
+  const anzahlOhneKonto = transactions.filter(ohneKonto).length;
 
   const totalIncome  = filtered.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount_gross), 0);
   const totalExpense = filtered.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount_gross), 0);
 
   function handleExport() {
     const BOM = '﻿';
-    const headers = ['Beleg-Nr', 'Datum', 'Typ', 'Kategorie', 'Beschreibung', 'Netto (EUR)', 'USt %', 'USt-Betrag (EUR)', 'Brutto (EUR)'];
+    const headers = ['Beleg-Nr', 'Datum', 'Typ', 'Kategorie', 'Konto', 'Beschreibung', 'Netto (EUR)', 'USt %', 'USt-Betrag (EUR)', 'Brutto (EUR)'];
     const rows = filtered.map(t => [
       belegNr(t),
       new Date(t.booking_date).toLocaleDateString('de-AT'),
       t.type === 'income' ? 'Einnahme' : 'Ausgabe',
       t.categories?.name ?? '',
+      t.account_id ? (kontoName.get(t.account_id) ?? '') : '',
       t.description ?? '',
       Number(t.amount_net).toFixed(2).replace('.', ','),
       t.vat_rate.toString(),
@@ -142,6 +158,20 @@ export default function BuchungslisteClient({
             {MONTHS.map((m, i) => <option key={i} value={i}>{m}</option>)}
           </select>
         </div>
+        {accounts.length > 0 && (
+          <div className="flex items-center">
+            <label htmlFor="buchungslisteClient-konto" className="text-[13px] text-ink-2 font-medium mr-2">Konto</label>
+            <select id="buchungslisteClient-konto"
+              value={filterKonto}
+              onChange={e => setFilterKonto(e.target.value)}
+              className="border border-line-2 rounded-md px-2.5 py-1.5 text-[13px] text-ink focus:outline-hidden focus:border-signal max-w-[180px]"
+            >
+              <option value="">Alle</option>
+              <option value="ohne">Ohne Konto ({anzahlOhneKonto})</option>
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </div>
+        )}
         <div className="flex gap-1 p-0.5 rounded-lg bg-well">
           {(['all','income','expense'] as const).map(t => (
             <button
@@ -206,6 +236,7 @@ export default function BuchungslisteClient({
                         {new Date(t.booking_date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                         {' · '}{belegNr(t)}{' · '}{t.vat_rate} % USt
                       </p>
+                      <KontoZeile t={t} name={t.account_id ? kontoName.get(t.account_id) : undefined} zeigen={accounts.length > 0} />
                     </div>
                     <div className="text-right shrink-0">
                       <p className={`num text-sm font-semibold ${t.type === 'income' ? 'text-navy' : 'text-ink-2'}`}>
@@ -263,6 +294,7 @@ export default function BuchungslisteClient({
                     </Td>
                     <Td className="text-ink font-medium">
                       {t.categories?.name ?? '—'}
+                      <KontoZeile t={t} name={t.account_id ? kontoName.get(t.account_id) : undefined} zeigen={accounts.length > 0} />
                     </Td>
                     <Td className="text-ink-2 max-w-[260px]">
                       <div className="flex items-center gap-1.5">
@@ -336,5 +368,24 @@ export default function BuchungslisteClient({
         )}
       </Card>
     </div>
+  );
+}
+
+/** Zahlungskonto unter der Kategorie – „ohne Konto“ fällt auf, weil die
+ *  Buchung dann in keiner Kontoabstimmung erscheint. */
+function KontoZeile({ t, name, zeigen }: { t: Transaction; name?: string; zeigen: boolean }) {
+  if (!zeigen || t.asset_id) return null;
+  if (!t.account_id) {
+    return (
+      <span className="flex items-center gap-1 text-[11px] font-normal text-warn mt-0.5" title="Kein Zahlungskonto – erscheint in keiner Kontoabstimmung. Über „Bearbeiten“ zuordnen.">
+        <Landmark size={11} strokeWidth={2} /> ohne Konto
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1 text-[11px] font-normal text-ink-3 mt-0.5" title={t.is_reconciled ? 'Mit dem Kontoauszug abgeglichen' : 'Noch nicht abgeglichen'}>
+      <Landmark size={11} strokeWidth={2} /> {name ?? 'Konto'}
+      {t.is_reconciled && <CheckCheck size={11} strokeWidth={2} className="text-good" />}
+    </span>
   );
 }

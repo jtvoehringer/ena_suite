@@ -39,12 +39,15 @@ export type Receipt = {
   created_at:     string;
 };
 
+import KontoAuswahl, { type KontoOption } from '@/components/KontoAuswahl';
+
 type Category = { id: string; name: string; type: string; vat_rate: number };
 
 type Props = {
   clientId:        string;
   initialReceipts: Receipt[];
   categories:      Category[];
+  accounts?:       KontoOption[];
 };
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
@@ -85,7 +88,7 @@ function fileSize(bytes: number | null) {
 
 // ── Hauptkomponente ───────────────────────────────────────────────────────────
 
-export default function BelegeClient({ clientId, initialReceipts, categories }: Props) {
+export default function BelegeClient({ clientId, initialReceipts, categories, accounts = [] }: Props) {
   const router                      = useRouter();
   const supabase                    = createClient();
   const fileInputRef                = useRef<HTMLInputElement>(null);
@@ -98,6 +101,7 @@ export default function BelegeClient({ clientId, initialReceipts, categories }: 
   const [selected, setSelected]     = useState<Receipt | null>(null);
   const [editing, setEditing]       = useState<Partial<OcrData>>({});
   const [categoryId, setCategoryId] = useState('');
+  const [accountId, setAccountId]   = useState(accounts.length === 1 ? accounts[0].id : '');
   const [bewirtungAnlass, setBewirtungAnlass]         = useState('');
   const [bewirtungTeilnehmer, setBewirtungTeilnehmer] = useState('');
   const [reiseTyp, setReiseTyp] = useState<'' | 'kilometergeld' | 'fahrtkosten' | 'naechtigung' | 'diaeten' | 'konsumation'>('');
@@ -294,6 +298,7 @@ export default function BelegeClient({ clientId, initialReceipts, categories }: 
         reise_bis:     isReisekosten ? reiseBis : null,
         reise_km:      isReisekosten && reiseTyp === 'kilometergeld' ? parseFloat(reiseKm) : null,
         reise_stunden: isReisekosten && reiseTyp === 'diaeten' ? parseFloat(reiseStunden) : null,
+        account_id:    accountId || null,
       })
       .select('id')
       .single();
@@ -799,6 +804,14 @@ export default function BelegeClient({ clientId, initialReceipts, categories }: 
                       className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm focus:outline-hidden focus:border-signal focus:ring-2 focus:ring-signal/30/30"
                     />
                   </div>
+
+                  {/* Zahlungskonto – Grundlage der Kontoabstimmung */}
+                  {selected.status !== 'booked' && (
+                    <div className="col-span-2">
+                      <KontoAuswahl id="belegeClient-konto" accounts={accounts} value={accountId} onChange={setAccountId}
+                        typ={editing.typ === 'einnahme' ? 'income' : 'expense'} />
+                    </div>
+                  )}
                 </div>
 
                 {bookErr && (

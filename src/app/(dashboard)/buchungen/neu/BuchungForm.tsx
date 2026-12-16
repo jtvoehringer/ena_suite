@@ -13,6 +13,7 @@ import {
   Receipt, Calculator, ArrowUpCircle, ArrowDownCircle, BatteryCharging,
   Check, X, Paperclip, FileText, Image as ImageIcon,
 } from 'lucide-react';
+import KontoAuswahl, { type KontoOption } from '@/components/KontoAuswahl';
 
 type Category = { id: string; name: string; type: string; vat_rate: number; konto_nr?: string | null };
 
@@ -25,10 +26,12 @@ export default function BuchungForm({
   clientId,
   categories,
   bookingMode,
+  accounts = [],
 }: {
   clientId: string;
   categories: Category[];
   bookingMode: string;
+  accounts?: KontoOption[];
 }) {
   const router   = useRouter();
   const supabase = createClient();
@@ -47,6 +50,8 @@ export default function BuchungForm({
   const [amount, setAmount]           = useState('');
   const [vatRate, setVatRate]         = useState(ersteEinnahme?.vat_rate ?? 20);
   const [description, setDescription] = useState('');
+  // Nur ein Konto angelegt? Dann ist es mit großer Wahrscheinlichkeit das richtige.
+  const [accountId, setAccountId]     = useState(accounts.length === 1 ? accounts[0].id : '');
   const [loading, setLoading]         = useState(false);
   const [error, setError]             = useState('');
   const [isEAuto, setIsEAuto]         = useState(false);
@@ -230,6 +235,7 @@ export default function BuchungForm({
         reise_stunden: isReisekosten && reiseTyp === 'diaeten' ? parseFloat(reiseStunden) : null,
         is_eauto:      isEAuto,
         ust_kennzeichen: ustKennzeichen,
+        account_id:    accountId || null,
       })
       .select('id')
       .single();
@@ -588,6 +594,9 @@ export default function BuchungForm({
           value={description} onChange={e => setDescription(e.target.value)}
           className="w-full border border-line-2 rounded-lg px-4 py-2.5 text-sm focus:outline-hidden focus:border-signal focus:ring-2 focus:ring-signal/30" />
       </div>
+
+      {/* Zahlungskonto – Grundlage der Kontoabstimmung */}
+      <KontoAuswahl id="buchungForm-konto" accounts={accounts} value={accountId} onChange={setAccountId} typ={type} />
 
       {/* Belege (optional) */}
       <div className="border border-line-2 rounded-xl p-4 space-y-3">
